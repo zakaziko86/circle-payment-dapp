@@ -1,0 +1,19 @@
+{
+  "name": "circle-payment-dapp",
+  "version": "1.0.0",
+  "description": "USDC Payment System + ERC-20 Token Deployment on Circle",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "setup": "node scripts/setup-wallet.js",
+    "deploy-token": "node scripts/deploy-token.js",
+    "check-deployment": "node scripts/check-deployment.js",
+    "mint": "node scripts/mint-token.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "uuid": "^14.0.0"
+  }
+}

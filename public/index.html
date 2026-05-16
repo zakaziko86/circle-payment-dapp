@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZakPayment - Circle Payment DApp</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0a0a1a; color: #e0e0ff; min-height: 100vh; }
+  .container { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 20px 0; border-bottom: 1px solid #1a1a3e; }
+  h1 { font-size: 24px; background: linear-gradient(135deg, #0073C3, #00D395); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .badge { background: #1a1a3e; padding: 6px 14px; border-radius: 20px; font-size: 13px; color: #00D395; border: 1px solid #00D39533; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin: 24px 0; }
+  .card { background: #111128; border: 1px solid #1a1a3e; border-radius: 12px; padding: 20px; transition: border-color .2s; }
+  .card:hover { border-color: #0073C366; }
+  .card h3 { font-size: 14px; color: #8888aa; margin-bottom: 8px; text-transform: uppercase; letter-spacing: .5px; }
+  .card .value { font-size: 28px; font-weight: 700; }
+  .card .sub { font-size: 13px; color: #8888aa; margin-top: 4px; }
+  .row { display: flex; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  input, select { background: #0a0a1a; border: 1px solid #1a1a3e; color: #e0e0ff; padding: 10px 14px; border-radius: 8px; font-size: 14px; flex: 1; min-width: 180px; outline: none; transition: border-color .2s; }
+  input:focus, select:focus { border-color: #0073C3; }
+  button { background: linear-gradient(135deg, #0073C3, #005a9e); color: white; border: none; padding: 10px 20px; border-radius: 8px; font-size: 14px; cursor: pointer; transition: opacity .2s; font-weight: 600; }
+  button:hover { opacity: .85; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.green { background: linear-gradient(135deg, #00D395, #009f6b); }
+  button.outline { background: transparent; border: 1px solid #0073C3; color: #0073C3; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th { text-align: left; padding: 10px 12px; font-size: 12px; color: #8888aa; text-transform: uppercase; border-bottom: 1px solid #1a1a3e; }
+  td { padding: 10px 12px; border-bottom: 1px solid #1a1a3e; font-size: 14px; }
+  .status { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+  .status.complete { background: #00D39522; color: #00D395; }
+  .status.pending { background: #f0a50022; color: #f0a500; }
+  .status.failed { background: #ff444422; color: #ff4444; }
+  .toast { position: fixed; bottom: 24px; right: 24px; background: #111128; border: 1px solid #1a1a3e; padding: 14px 20px; border-radius: 10px; font-size: 14px; display: none; max-width: 360px; box-shadow: 0 8px 32px #00000066; }
+  .toast.show { display: block; animation: slideIn .3s; }
+  @keyframes slideIn { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .section-title { font-size: 18px; margin: 32px 0 8px; }
+  hr { border: none; border-top: 1px solid #1a1a3e; margin: 32px 0; }
+  .mono { font-family: 'Courier New', monospace; font-size: 13px; color: #8888aa; }
+  .tab-group { display: flex; gap: 4px; margin: 20px 0; }
+  .tab { padding: 8px 18px; border-radius: 8px 8px 0 0; font-size: 14px; cursor: pointer; border: 1px solid transparent; border-bottom: none; color: #8888aa; }
+  .tab.active { background: #111128; border-color: #1a1a3e; color: #e0e0ff; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>ZakPayment</h1>
+    <div>
+      <span class="badge" id="networkBadge">ETH-SEPOLIA</span>
+    </div>
+  </header>
+
+  <div class="grid" id="statsGrid">
+    <div class="card"><h3>Wallet</h3><div class="value mono" id="walletAddress" style="font-size:14px">Loading...</div></div>
+    <div class="card"><h3>USDC Balance</h3><div class="value" id="usdcBalance">—</div><div class="sub">Testnet USDC</div></div>
+    <div class="card"><h3>Token Balance</h3><div class="value" id="tokenBalance">—</div><div class="sub" id="tokenName">ZakToken</div></div>
+  </div>
+
+  <div class="tab-group">
+    <div class="tab active" data-tab="payment">Payments</div>
+    <div class="tab" data-tab="transfer">Transfer</div>
+    <div class="tab" data-tab="token">Token</div>
+    <div class="tab" data-tab="history">History</div>
+  </div>
+
+  <!-- Payment Tab -->
+  <div class="tab-content" id="tab-payment">
+    <div class="card">
+      <h3 style="margin-bottom:12px">Create Invoice</h3>
+      <div class="row">
+        <input type="number" id="invoiceAmount" placeholder="Amount (USDC)" step="0.01">
+        <input type="text" id="invoiceDesc" placeholder="Description (e.g. Order #123)">
+        <button onclick="createInvoice()" class="green">Create Invoice</button>
+      </div>
+      <div id="invoiceResult" style="display:none; margin-top:12px; padding:12px; background:#0a0a1a; border-radius:8px;">
+        <strong>Invoice Created</strong>
+        <p style="margin-top:4px">Send this link to the payer:</p>
+        <code id="invoiceLink" style="display:block; margin-top:6px; word-break:break-all"></code>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3 style="margin-bottom:12px">Quick Payment Link</h3>
+      <div class="row">
+        <input type="number" id="paymentAmount" placeholder="Amount (USDC)" step="0.01">
+        <button onclick="createPaymentLink()" class="green">Generate Link</button>
+      </div>
+      <div id="paymentLinkResult" style="display:none; margin-top:12px; padding:12px; background:#0a0a1a; border-radius:8px;">
+        <p>Share this link with your customer:</p>
+        <code id="paymentLinkCode" style="display:block; margin-top:6px; word-break:break-all"></code>
+      </div>
+    </div>
+  </div>
+
+  <!-- Transfer Tab -->
+  <div class="tab-content" id="tab-transfer" style="display:none">
+    <div class="card">
+      <h3 style="margin-bottom:12px">Send USDC</h3>
+      <div class="row">
+        <input type="text" id="sendTo" placeholder="0x... recipient address">
+        <input type="number" id="sendAmount" placeholder="Amount (USDC)" step="0.01">
+        <button onclick="sendUSDC()">Send USDC</button>
+      </div>
+      <div id="sendResult" style="margin-top:12px"></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3 style="margin-bottom:12px">Redeem Token Rewards</h3>
+      <p style="font-size:13px; color:#8888aa; margin-bottom:12px">Mint ZakToken rewards to a user's address</p>
+      <div class="row">
+        <input type="text" id="redeemTo" placeholder="0x... recipient address">
+        <input type="number" id="redeemAmount" placeholder="Amount" step="1">
+        <button onclick="redeemTokens()" class="green">Mint Tokens</button>
+      </div>
+      <div id="redeemResult" style="margin-top:12px"></div>
+    </div>
+  </div>
+
+  <!-- Token Tab -->
+  <div class="tab-content" id="tab-token" style="display:none">
+    <div class="card">
+      <h3 style="margin-bottom:12px">ERC-20 Token Deployment</h3>
+      <p style="font-size:13px; color:#8888aa; margin-bottom:12px">Deploy your own ZakToken using Circle Smart Contract Platform</p>
+      <div id="tokenDeployInfo">
+        <p style="margin-bottom:8px">Status: <span id="deployStatus">Checking...</span></p>
+        <div id="deployActions">
+          <div class="row">
+            <input type="text" id="newTokenName" placeholder="Token Name" value="ZakToken">
+            <input type="text" id="newTokenSymbol" placeholder="Symbol" value="ZKT" style="max-width:100px">
+            <button onclick="deployToken()">Deploy Token</button>
+          </div>
+        </div>
+        <div id="deployResult" style="margin-top:12px"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- History Tab -->
+  <div class="tab-content" id="tab-history" style="display:none">
+    <div class="card">
+      <h3 style="margin-bottom:12px">Recent Transactions</h3>
+      <table>
+        <thead><tr><th>ID</th><th>Type</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
+        <tbody id="txTable"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = '';
+
+function toast(msg, type = 'info') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.borderColor = type === 'error' ? '#ff4444' : type === 'success' ? '#00D395' : '#1a1a3e';
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 4000);
+}
+
+// Tabs
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(tc => tc.style.display = 'none');
+    tab.classList.add('active');
+    document.getElementById('tab-' + tab.dataset.tab).style.display = 'block';
+  });
+});
+
+// Load wallet info
+async function loadWallet() {
+  try {
+    const r = await fetch('/api/wallet');
+    const data = await r.json();
+    document.getElementById('walletAddress').textContent = data.address || 'Not configured';
+    document.getElementById('networkBadge').textContent = data.blockchain || 'ETH-SEPOLIA';
+    if (data.tokenContract) {
+      document.getElementById('deployStatus').textContent = 'Deployed';
+      document.getElementById('deployStatus').style.color = '#00D395';
+      document.getElementById('deployResult').innerHTML = `<p style="color:#00D395">Contract: <span class="mono">${data.tokenContract}</span></p>`;
+    } else {
+      document.getElementById('deployStatus').textContent = 'Not deployed';
+    }
+  } catch (e) { toast('Failed to load wallet', 'error'); }
+}
+
+async function loadBalances() {
+  try {
+    const usdc = await fetch('/api/balance/usdc').then(r => r.json());
+    document.getElementById('usdcBalance').textContent = usdc.balance?.toFixed(4) || '0.0000';
+  } catch (e) {}
+
+  try {
+    const token = await fetch('/api/balance/token').then(r => r.json());
+    if (token.balance !== undefined) {
+      document.getElementById('tokenBalance').textContent = token.balance.toFixed(2);
+    }
+  } catch (e) {}
+}
+
+async function loadTransactions() {
+  try {
+    const r = await fetch('/api/transactions');
+    const data = await r.json();
+    const tbody = document.getElementById('txTable');
+    if (!data.transactions?.length) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#8888aa">No transactions yet</td></tr>';
+      return;
+    }
+    tbody.innerHTML = data.transactions.map(tx => `
+      <tr>
+        <td class="mono">${tx.id?.slice(0, 10)}...</td>
+        <td>${tx.type || 'Transfer'}</td>
+        <td>${tx.amount ? tx.amount.toFixed(4) : '—'}</td>
+        <td><span class="status ${tx.state?.toLowerCase() === 'complete' ? 'complete' : tx.state?.toLowerCase() === 'failed' ? 'failed' : 'pending'}">${tx.state || 'Unknown'}</span></td>
+        <td>${tx.date ? new Date(tx.date).toLocaleDateString() : '—'}</td>
+      </tr>
+    `).join('');
+  } catch (e) {}
+}
+
+async function createInvoice() {
+  const amount = document.getElementById('invoiceAmount').value;
+  const desc = document.getElementById('invoiceDesc').value || 'Payment';
+  if (!amount) return toast('Enter an amount', 'error');
+
+  const r = await fetch('/api/invoice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount, description: desc }) });
+  const data = await r.json();
+  if (data.error) return toast(data.error, 'error');
+
+  document.getElementById('invoiceLink').textContent = `${window.location.origin}/?invoice=${data.id}`;
+  document.getElementById('invoiceResult').style.display = 'block';
+  toast(`Invoice created: ${data.id}`, 'success');
+}
+
+async function createPaymentLink() {
+  const amount = document.getElementById('paymentAmount').value;
+  if (!amount) return toast('Enter an amount', 'error');
+
+  const r = await fetch('/api/payment/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount }) });
+  const data = await r.json();
+  if (data.error) return toast(data.error, 'error');
+
+  document.getElementById('paymentLinkCode').textContent = `${window.location.origin}/?pay=${data.id}`;
+  document.getElementById('paymentLinkResult').style.display = 'block';
+  toast(`Payment link created`, 'success');
+}
+
+async function sendUSDC() {
+  const to = document.getElementById('sendTo').value;
+  const amount = document.getElementById('sendAmount').value;
+  if (!to || !amount) return toast('Fill all fields', 'error');
+
+  document.getElementById('sendResult').innerHTML = '<p>Sending... ⏳</p>';
+  const r = await fetch('/api/transfer/usdc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ toAddress: to, amount }) });
+  const data = await r.json();
+  if (data.error) {
+    document.getElementById('sendResult').innerHTML = `<p style="color:#ff4444">${data.error}</p>`;
+    toast('Transfer failed', 'error');
+  } else {
+    document.getElementById('sendResult').innerHTML = `<p style="color:#00D395">Sent! Tx: <span class="mono">${data.transactionId?.slice(0, 20)}...</span></p>`;
+    toast('USDC sent!', 'success');
+    loadBalances();
+    loadTransactions();
+  }
+}
+
+async function redeemTokens() {
+  const to = document.getElementById('redeemTo').value;
+  const amount = document.getElementById('redeemAmount').value;
+  if (!to || !amount) return toast('Fill all fields', 'error');
+
+  document.getElementById('redeemResult').innerHTML = '<p>Minting tokens... ⏳</p>';
+  const r = await fetch('/api/redeem', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ toAddress: to, amount }) });
+  const data = await r.json();
+  if (data.error) {
+    document.getElementById('redeemResult').innerHTML = `<p style="color:#ff4444">${data.error}</p>`;
+  } else {
+    document.getElementById('redeemResult').innerHTML = `<p style="color:#00D395">Minted! Tx: <span class="mono">${data.transactionId?.slice(0, 20)}...</span></p>`;
+    toast('Tokens minted!', 'success');
+    loadBalances();
+  }
+}
+
+async function deployToken() {
+  const name = document.getElementById('newTokenName').value || 'ZakToken';
+  const symbol = document.getElementById('newTokenSymbol').value || 'ZKT';
+  document.getElementById('deployResult').innerHTML = '<p>Deploying... ⏳ This may take a minute.</p>';
+
+  const r = await fetch('/api/deploy/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, symbol }) });
+  const data = await r.json();
+  if (data.error) {
+    document.getElementById('deployResult').innerHTML = `<p style="color:#ff4444">${data.error}</p>`;
+  } else {
+    document.getElementById('deployResult').innerHTML = `<p style="color:#00D395">Deployment started! Contract ID: <span class="mono">${data.contractId?.slice(0, 15)}...</span></p><p>Check status later with: npm run check-deployment</p>`;
+    toast('Deployment started!', 'success');
+  }
+}
+
+loadWallet();
+loadBalances();
+loadTransactions();
+setInterval(loadBalances, 15000);
+</script>
+</body>
+</html>
